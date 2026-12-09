@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>자기주도학습능력검사</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Noto Sans KR', sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 20px 15px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { font-size: 1.5rem; color: #0f172a; border-bottom: 3px solid #3b82f6; padding-bottom: 10px; margin-top: 0; }
+        .student-info { display: flex; gap: 15px; margin-bottom: 20px; background: #f1f5f9; padding: 15px; border-radius: 10px; }
+        .student-info input { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; width: 100%; }
+        .guide { background: #eff6ff; border-left: 5px solid #3b82f6; padding: 14px 16px; border-radius: 8px; line-height: 1.6; margin-bottom: 20px; word-break: keep-all; }
+
+        .q-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        .q-table th, .q-table td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: center; }
+        .q-table th { background: #f8fafc; }
+        .q-text { text-align: left !important; word-break: keep-all; }
+        .yn-btn { padding: 6px 16px; border: 1px solid #cbd5e1; background: white; border-radius: 6px; cursor: pointer; font-weight: bold; margin: 2px; min-width: 44px; }
+        .yn-btn.on-y { background: #22c55e; color: white; border-color: #16a34a; }
+        .yn-btn.on-n { background: #ef4444; color: white; border-color: #dc2626; }
+
+        .count-box { display: flex; gap: 14px; }
+        .count-box div { flex: 1; background: #e0f2fe; padding: 15px; border-radius: 10px; text-align: center; font-size: 1.2rem; font-weight: bold; color: #0369a1; }
+        .count-box .n-box { background: #fef2f2; color: #b91c1c; }
+
+        .submit-btn { width: 100%; padding: 15px; background: #cbd5e1; color: white; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: bold; cursor: not-allowed; transition: all 0.3s; margin-top: 14px; }
+        .submit-btn.active { background: #2563eb; cursor: pointer; }
+        .submit-btn.active:hover { background: #1d4ed8; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>진로 활동 4. 자기주도학습능력검사</h1>
+
+    <div class="student-info">
+        <input type="text" id="studentNum" placeholder="학번 5자리 (예: 30101)" maxlength="5" inputmode="numeric" autocomplete="off">
+    </div>
+
+    <div class="guide">각 문항을 읽고 나에게 해당하면 <b>Y</b>, 해당하지 않으면 <b>N</b>을 눌러 보세요. Y와 N의 개수는 자동으로 세어집니다.</div>
+
+    <table class="q-table">
+        <thead><tr><th style="width:12%;">문항</th><th>자기주도학습 능력 체크 문항</th><th style="width:26%;">Y / N</th></tr></thead>
+        <tbody id="qBody"></tbody>
+    </table>
+
+    <div class="count-box">
+        <div>Y의 개수 : <span id="yCount">0</span>개</div>
+        <div class="n-box">N의 개수 : <span id="nCount">0</span>개</div>
+    </div>
+
+    <button id="submitBtn" class="submit-btn" data-nocapture disabled>학번 5자리를 입력해 주세요</button>
+</div>
+
+<script type="module">
+    import { setupWorksheet } from './ws-common.js';
+
+    const Q = [
+        '인생의 목표를 위해 공부한다.', '누가 시키지 않아도 스스로 공부한다.', '교과서와 학교 수업에 충실히 임한다.',
+        '나의 학습 능력에 대한 믿음이 있다.', '잘못된 공부 습관을 고치려고 노력한다.', '복습을 중요하게 생각하며 실천한다.',
+        '시험 후 오답을 반드시 확인한다.', '학교 수업을 이해하는데 어려움이 없다.', '왜 공부를 하는지 알고 있다.',
+        '공부하기 전에 학습 목표를 점검한다.', '자투리 시간을 적절히 활용하고 있다.', '월별, 주별로 학습 계획을 세워 공부한다.',
+        '학기마다 새로운 공부 목표를 세운다.', '1시간 이상 책상에 앉아 공부한다.', '공부의 즐거움을 느끼는 때가 많다.',
+        '주변이 소란스러워도 집중할 수 있다.', '모르는 내용을 알려고 노력한다.', '나의 취약 과목과 전략 과목을 알고 있다.',
+        '어려운 문제를 쉽게 포기하지 않는다.', '다른 친구들의 공부법에 관심이 있다.', '과목별로 나만의 공부 방법이 있다.',
+        '구입한 교재는 끝까지 보는 편이다.', '슬럼프를 극복할 수 있는 의지가 있다.', '학교 시험은 미리 계획을 세워 준비한다.',
+        '주기적으로 반복 학습을 하는 편이다.', '계획을 세우면 실천하는 편이다.', '도움을 청하는데 거리낌이 없다.',
+        '싫어하는 과목도 공부한다.', '시험 후에도 꾸준히 공부하는 편이다.'
+    ];
+    const ans = new Array(Q.length).fill(null);
+
+    const body = document.getElementById('qBody');
+    Q.forEach((q, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${i + 1}</td><td class="q-text">${q}</td>
+            <td><button type="button" class="yn-btn" id="y${i}">Y</button><button type="button" class="yn-btn" id="n${i}">N</button></td>`;
+        body.appendChild(tr);
+    });
+
+    function paint() {
+        ans.forEach((v, i) => {
+            document.getElementById('y' + i).className = 'yn-btn' + (v === 'Y' ? ' on-y' : '');
+            document.getElementById('n' + i).className = 'yn-btn' + (v === 'N' ? ' on-n' : '');
+        });
+        document.getElementById('yCount').textContent = ans.filter(v => v === 'Y').length;
+        document.getElementById('nCount').textContent = ans.filter(v => v === 'N').length;
+    }
+
+    let ws = null;
+    Q.forEach((_, i) => {
+        document.getElementById('y' + i).addEventListener('click', () => { ans[i] = 'Y'; paint(); if (ws) ws.changed(); });
+        document.getElementById('n' + i).addEventListener('click', () => { ans[i] = 'N'; paint(); if (ws) ws.changed(); });
+    });
+    ws = await setupWorksheet({
+        unit: '3단원-3', subPath: 'worksheet3_3_submissions', midPath: 'worksheet3_3_drafts',
+        draftKey: 'worksheet3_3_draft', fileLabel: '자기주도학습능력검사',
+        collect: () => ({ answers: ans.map(v => v || '-').join('') }),
+        fill: (s) => {
+            const str = typeof s.answers === 'string' ? s.answers : '';
+            Q.forEach((_, i) => { ans[i] = (str[i] === 'Y' || str[i] === 'N') ? str[i] : null; });
+            paint();
+        },
+        hasContent: (s) => /[YN]/.test(s.answers || ''),
+        check: () => {
+            const left = ans.filter(v => !v).length;
+            return left ? `${left}문항을 더 골라 주세요` : '';
+        },
+        build: () => {
+            const y = ans.filter(v => v === 'Y').length, n = ans.filter(v => v === 'N').length;
+            const yList = ans.map((v, i) => v === 'Y' ? i + 1 : 0).filter(Boolean).join(', ');
+            const nList = ans.map((v, i) => v === 'N' ? i + 1 : 0).filter(Boolean).join(', ');
+            return {
+                summary: `Y ${y}개 / N ${n}개`,
+                detail: `N 문항: ${nList || '없음'}`,
+                blocks: [['Y의 개수', `${y}개 (문항 ${yList || '없음'})`], ['N의 개수', `${n}개 (문항 ${nList || '없음'})`]]
+            };
+        }
+    });
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학습능력검사</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Noto Sans KR', sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 20px 15px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { font-size: 1.5rem; color: #0f172a; border-bottom: 3px solid #3b82f6; padding-bottom: 10px; margin-top: 0; }
+        .student-info { display: flex; gap: 15px; margin-bottom: 20px; background: #f1f5f9; padding: 15px; border-radius: 10px; }
+        .student-info input { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; width: 100%; }
+        .guide { background: #eff6ff; border-left: 5px solid #3b82f6; padding: 14px 16px; border-radius: 8px; line-height: 1.6; margin-bottom: 20px; word-break: keep-all; }
+        .section-title { font-size: 1.1rem; font-weight: bold; margin: 28px 0 12px; color: #1d4ed8; word-break: keep-all; }
+
+        .scale-name { margin: 22px 0 8px; padding: 8px 12px; border-radius: 8px; font-weight: bold; }
+        .scale-a { background: #dbeafe; color: #1e3a8a; }
+        .scale-b { background: #ede9fe; color: #5b21b6; }
+        .area { border: 1px solid #cbd5e1; border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+        .area-head { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 8px 12px; font-weight: bold; gap: 8px; }
+        .area-total { font-size: 0.95rem; white-space: nowrap; }
+        .grade { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; margin-left: 4px; color: white; }
+        .g-good { background: #16a34a; } .g-ok { background: #f59e0b; } .g-low { background: #ef4444; } .g-none { background: #94a3b8; }
+        .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #e2e8f0; flex-wrap: wrap; }
+        .item-text { flex: 1 1 260px; word-break: keep-all; }
+        .pts { display: flex; gap: 4px; }
+        .pt { width: 40px; height: 40px; border: 1px solid #cbd5e1; background: white; border-radius: 8px; font-weight: bold; font-size: 1rem; cursor: pointer; }
+        .pt.on { background: #2563eb; color: white; border-color: #1d4ed8; }
+        .legend { font-size: 0.85rem; color: #475569; margin-bottom: 6px; }
+
+        .bars { display: grid; gap: 8px; margin-top: 8px; }
+        .bar-row { display: grid; grid-template-columns: 90px 1fr 70px; align-items: center; gap: 10px; font-size: 0.92rem; }
+        .bar-track { background: #f1f5f9; height: 18px; border-radius: 999px; overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 999px; background: #94a3b8; width: 0; transition: width .3s; }
+        .bar-row b { text-align: right; white-space: nowrap; }
+        .interp { background: #fdf4ff; border: 1px solid #f0abfc; border-radius: 10px; padding: 10px 14px; margin-top: 12px; font-size: 0.9rem; }
+
+        .weak-hint { font-size: 0.88rem; color: #64748b; margin-top: 6px; }
+        input.line { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; font-family: inherit; }
+        textarea { width: 100%; height: 110px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 1rem; resize: vertical; }
+
+        .submit-btn { width: 100%; padding: 15px; background: #cbd5e1; color: white; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: bold; cursor: not-allowed; transition: all 0.3s; margin-top: 14px; }
+        .submit-btn.active { background: #2563eb; cursor: pointer; }
+        .submit-btn.active:hover { background: #1d4ed8; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>진로 활동 5. 학습능력검사</h1>
+
+    <div class="student-info">
+        <input type="text" id="studentNum" placeholder="학번 5자리 (예: 30101)" maxlength="5" inputmode="numeric" autocomplete="off">
+    </div>
+
+    <div class="guide">다음은 학습 능력을 알아보기 위한 문항입니다. 문항마다 점수를 누르면 영역별 총점과 해석이 자동으로 나옵니다. 결과를 보고 아래 물음에 답해 보세요.</div>
+    <div class="legend">1점: 매우 그렇지 않다 · 2점: 그렇지 않다 · 3점: 그저 그렇다 · 4점: 그렇다 · 5점: 매우 그렇다</div>
+
+    <div id="areas"></div>
+
+    <div class="section-title">📊 영역별 결과</div>
+    <div class="bars" id="bars"></div>
+    <div class="interp">※ 각 영역별 해석 · 12점 이상: 우수 · 9~11점: 양호 · 8점 이하: 부족</div>
+
+    <div class="section-title">❶ 학습 능력 중에서 가장 취약한 영역은 무엇인가?</div>
+    <input class="line" id="weakArea" type="text" maxlength="50" placeholder="예: 집중력" autocomplete="off">
+    <div class="weak-hint" id="weakHint"></div>
+
+    <div class="section-title">❷ 취약한 학습 능력 및 수행 능력을 어떻게 보완할지 생각해 보자.</div>
+    <textarea id="plan" maxlength="600" placeholder="취약한 영역을 보완하기 위해 내가 실천할 방법을 구체적으로 써 보세요."></textarea>
+
+    <button id="submitBtn" class="submit-btn" data-nocapture disabled>학번 5자리를 입력해 주세요</button>
+</div>
+
+<script type="module">
+    import { setupWorksheet } from './ws-common.js';
+
+    const AREAS = [
+        { s: 'a', name: '어휘력', q: ['모르는 단어가 나오면 사전을 찾는다.', '새로운 단어를 배우는 것이 흥미롭다.', '내게 있었던 일을 남에게 정확히 전달한다.'] },
+        { s: 'a', name: '추리력', q: ['문제의 핵심을 잘 파악하는 편이다.', '한 가지 일에 집중적으로 몰두한다.', '호기심 많고, 혼자 생각하기를 좋아한다.'] },
+        { s: 'a', name: '수리력', q: ['세부적인 사실을 잘 기억한다.', '과제가 주어지면 완벽하게 한다.', '반복적 과제에 인내심을 발휘한다.'] },
+        { s: 'a', name: '공간지각력', q: ['관찰하는 것을 좋아한다.', '외부 세계에 대한 관심이 높다.', '과학이나 예체능에 흥미가 있다.'] },
+        { s: 'b', name: '기억력', q: ['퀴즈를 좋아한다.', '암기 과목을 잘한다.', '학습한 내용을 잘 기억한다.'] },
+        { s: 'b', name: '집중력', q: ['외부 환경에 개의치 않는다.', '비교적 꼼꼼하게 공부하는 편이다.', '반복적인 일도 집중해서 할 수 있다.'] },
+        { s: 'b', name: '실행력', q: ['약속을 잘 지킨다.', '계획을 세우면 꼭 실천한다.', '학습할 때 구체적인 방법을 모색한다.'] },
+        { s: 'b', name: '학습 동기', q: ['학업 성취 목표가 뚜렷하다.', '나의 미래에 많은 가능성을 믿는다.', '목표가 인생에 미치는 영향을 안다.'] }
+    ];
+    const score = new Array(24).fill(0);
+    const grade = t => t >= 12 ? ['우수', 'g-good', '#16a34a'] : t >= 9 ? ['양호', 'g-ok', '#f59e0b'] : ['부족', 'g-low', '#ef4444'];
+
+    // 문항 그리기
+    const wrap = document.getElementById('areas');
+    let n = 0, lastScale = '';
+    AREAS.forEach((a, ai) => {
+        if (a.s !== lastScale) {
+            const h = document.createElement('div');
+            h.className = 'scale-name scale-' + a.s;
+            h.textContent = a.s === 'a' ? '📘 학습 능력 척도' : '📗 학습 활동 척도';
+            wrap.appendChild(h);
+            lastScale = a.s;
+        }
+        const box = document.createElement('div');
+        box.className = 'area';
+        box.innerHTML = `<div class="area-head"><span>${a.name}</span><span class="area-total" id="tot${ai}"></span></div>` +
+            a.q.map(t => { n++; return `<div class="item"><span class="item-text">${n}. ${t}</span><span class="pts">${[1,2,3,4,5].map(p => `<button type="button" class="pt" data-q="${n - 1}" data-p="${p}">${p}</button>`).join('')}</span></div>`; }).join('');
+        wrap.appendChild(box);
+    });
+    document.getElementById('bars').innerHTML = AREAS.map((a, ai) =>
+        `<div class="bar-row"><span>${a.name}</span><div class="bar-track"><div class="bar-fill" id="bar${ai}"></div></div><b id="barv${ai}">-</b></div>`).join('');
+
+    const totals = () => AREAS.map((_, ai) => score.slice(ai * 3, ai * 3 + 3));
+
+    function paint() {
+        document.querySelectorAll('.pt').forEach(b => b.classList.toggle('on', score[+b.dataset.q] === +b.dataset.p));
+        let lowest = 99;
+        const done = [];
+        totals().forEach((arr, ai) => {
+            const full = arr.every(v => v > 0);
+            const t = arr.reduce((x, y) => x + y, 0);
+            const totEl = document.getElementById('tot' + ai);
+            const bar = document.getElementById('bar' + ai), val = document.getElementById('barv' + ai);
+            if (full) {
+                const [g, cls, col] = grade(t);
+                totEl.innerHTML = `총점 ${t}점 <span class="grade ${cls}">${g}</span>`;
+                bar.style.width = (t / 15 * 100) + '%';
+                bar.style.background = col;
+                val.textContent = `${t}점 ${g}`;
+                done.push([AREAS[ai].name, t]);
+                lowest = Math.min(lowest, t);
+            } else {
+                totEl.innerHTML = `총점 - <span class="grade g-none">미완성</span>`;
+                bar.style.width = (t / 15 * 100) + '%';
+                bar.style.background = '#cbd5e1';
+                val.textContent = '-';
+            }
+        });
+        const hint = document.getElementById('weakHint');
+        hint.textContent = done.length === AREAS.length
+            ? `참고: 점수가 가장 낮은 영역은 ${done.filter(d => d[1] === lowest).map(d => d[0]).join(', ')} (${lowest}점)이에요.`
+            : '';
+    }
+
+    const weak = document.getElementById('weakArea');
+    const plan = document.getElementById('plan');
+
+    let ws = null;
+    wrap.addEventListener('click', e => {
+        const b = e.target.closest('.pt');
+        if (!b) return;
+        score[+b.dataset.q] = +b.dataset.p;
+        paint();
+        if (ws) ws.changed();
+    });
+    [weak, plan].forEach(x => x.addEventListener('input', () => { if (ws) ws.changed(); }));
+    paint();
+
+    ws = await setupWorksheet({
+        unit: '3단원-4', subPath: 'worksheet3_4_submissions', midPath: 'worksheet3_4_drafts',
+        draftKey: 'worksheet3_4_draft', fileLabel: '학습능력검사',
+        collect: () => ({ scores: score.join(''), weak: weak.value, plan: plan.value }),
+        fill: (s) => {
+            const str = typeof s.scores === 'string' ? s.scores : '';
+            score.forEach((_, i) => { const v = +str[i]; score[i] = v >= 1 && v <= 5 ? v : 0; });
+            weak.value = s.weak || '';
+            plan.value = s.plan || '';
+            paint();
+        },
+        hasContent: (s) => /[1-5]/.test(s.scores || '') || (s.weak || '').trim() || (s.plan || '').trim(),
+        check: () => {
+            const left = score.filter(v => !v).length;
+            if (left) return `${left}문항에 점수를 더 눌러 주세요`;
+            if (!weak.value.trim()) return '❶ 가장 취약한 영역을 써 주세요';
+            if (!plan.value.trim()) return '❷ 보완 방법을 써 주세요';
+            return '';
+        },
+        build: () => {
+            const res = totals().map((arr, ai) => { const t = arr.reduce((x, y) => x + y, 0); return [AREAS[ai].name, t, grade(t)[0]]; });
+            return {
+                summary: res.map(r => `${r[0]} ${r[1]}(${r[2]})`).join(' · '),
+                detail: `취약 영역: ${weak.value.trim()} / 보완: ${plan.value.trim()}`,
+                blocks: [
+                    ['📘 학습 능력 척도', res.slice(0, 4).map(r => `${r[0]} ${r[1]}점 ${r[2]}`).join(', ')],
+                    ['📗 학습 활동 척도', res.slice(4).map(r => `${r[0]} ${r[1]}점 ${r[2]}`).join(', ')],
+                    ['❶ 가장 취약한 영역', weak.value.trim()],
+                    ['❷ 보완 방법', plan.value.trim()]
+                ]
+            };
+        }
+    });
+</script>
+
+</body>
+</html>

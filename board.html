@@ -154,6 +154,9 @@
         <option value="2단원-2">2단원-2 (SDGs 직업 카드)</option>
         <option value="2단원-3" selected>2단원-3 (필요한 직업 카드)</option>
         <option value="3단원">3단원 (학습 성격 유형)</option>
+        <option value="3단원-2">3단원-2 (고교학점제 플랫큐브)</option>
+        <option value="3단원-3">3단원-3 (자기주도학습능력검사)</option>
+        <option value="3단원-4">3단원-4 (학습능력검사)</option>
       </select>
     </div>
     <div class="filter-group">
@@ -363,11 +366,20 @@
     return { classNum: '', seatNum: 0 };
   }
 
+  // 공용 도우미(ws-common.js)로 만든 활동지: summary / detail / blocks 로 같은 모양으로 보여 줍니다.
+  const NEW_UNITS = {
+    '3단원-2': { path: 'worksheet3_2_submissions', title: '📝 [3단원-2] 고교학점제 플랫큐브', type: '정답 수', content: '쓴 답' },
+    '3단원-3': { path: 'worksheet3_3_submissions', title: '📝 [3단원-3] 자기주도학습능력검사', type: 'Y / N 개수', content: 'N이라고 답한 문항' },
+    '3단원-4': { path: 'worksheet3_4_submissions', title: '📝 [3단원-4] 학습능력검사', type: '영역별 총점', content: '취약 영역 및 보완 방법' }
+  };
+  const blocksOf = (item) => Array.isArray(item.blocks) ? item.blocks.filter(b => Array.isArray(b)) : [];
+
   function getPathByUnit(unit) {
     if (unit === '1단원') return 'worksheet1_submissions';
     if (unit === '2단원') return 'yeep_activity_submissions';
     if (unit === '2단원-2') return 'worksheet2_2_submissions';
     if (unit === '2단원-3') return 'worksheet2_3_submissions';
+    if (NEW_UNITS[unit]) return NEW_UNITS[unit].path;
     return 'learning_activity_submissions';
   }
 
@@ -394,6 +406,10 @@
       document.getElementById('tableTitle').innerText = '📝 [2단원-3] 나와 주변인에게 필요한 직업 카드';
       document.getElementById('thHeaderType').innerText = '그림 / 직업명';
       document.getElementById('thHeaderContent').innerText = '하는 일 및 만든 이유';
+    } else if (NEW_UNITS[selectedUnit]) {
+      document.getElementById('tableTitle').innerText = NEW_UNITS[selectedUnit].title;
+      document.getElementById('thHeaderType').innerText = NEW_UNITS[selectedUnit].type;
+      document.getElementById('thHeaderContent').innerText = NEW_UNITS[selectedUnit].content;
     } else {
       document.getElementById('tableTitle').innerText = '📝 [3단원] 나의 학습 성격 유형 진단';
       document.getElementById('thHeaderType').innerText = '학습 유형 / 강점';
@@ -454,6 +470,8 @@
       } else if (selectedUnit === '2단원-3') {
         typeVal = `<img class="thumb" alt="" data-draw-key="${esc(item.key)}" onclick="openDetailModal(${index})"><div style="color:#7c3aed;">💼 <strong>${esc(item.jobTitle) || '-'}</strong></div><div class="sub-text">💰 ${esc(item.salary) || '-'}</div>`;
         contentVal = `<div>🛠️ <strong>하는 일:</strong> ${esc(item.whatTheyDo) || '-'}</div><div class="sub-text">❓ 만든 이유: ${esc(item.reason) || '-'}</div>`;
+      } else if (NEW_UNITS[selectedUnit]) {
+        typeVal = `<strong>${esc(item.summary) || '-'}</strong>`; contentVal = esc(item.detail) || '-';
       } else {
         typeVal = esc(item.learningType || item.strength) || '-'; contentVal = esc(item.improvement || item.content) || '-';
       }
@@ -578,6 +596,9 @@
         + blk('💼 직업명', item.jobTitle) + blk('❓ 만든 이유', item.reason) + blk('🛠️ 하는 일', item.whatTheyDo)
         + blk('💪 필요한 능력', item.abilities) + blk('🎓 되는 방법', item.howTo) + blk('💰 보수', item.salary);
       fillDrawings(body);
+    } else if (NEW_UNITS[selectedUnit]) {
+      const blk = (label, v) => `<div class="answer-block"><div class="answer-label">${esc(label)}</div><div class="answer-content">${esc(v) || '-'}</div></div>`;
+      body.innerHTML = blk('📌 요약', item.summary) + blocksOf(item).map(b => blk(b[0], b[1])).join('');
     } else {
       body.innerHTML = `<div class="answer-block"><div class="answer-label">📘 학습 유형</div><div class="answer-content">${esc(item.learningType || item.strength) || '-'}</div></div><div class="answer-block"><div class="answer-label">💡 개선점 및 계획</div><div class="answer-content">${esc(item.improvement || item.content) || '-'}</div></div>`;
     }
@@ -595,6 +616,7 @@
       else if (selectedUnit === '2단원-2') { row['목표'] = item.sdgsGoal || ''; row['직업'] = item.jobTitle || ''; row['기여점'] = item.contribution || ''; row['한줄평'] = item.oneLineReview || ''; }
       else if (selectedUnit === '2단원-3') { row['직업명'] = item.jobTitle || ''; row['만든 이유'] = item.reason || ''; row['하는 일'] = item.whatTheyDo || ''; row['필요한 능력'] = item.abilities || ''; row['되는 방법'] = item.howTo || ''; row['보수'] = item.salary || ''; }
       else if (selectedUnit === '2단원') { row['역량군'] = item.topGroup || ''; row['추천 창업가'] = item.entrepreneurText || ''; row['다짐'] = item.futurePlan || ''; }
+      else if (NEW_UNITS[selectedUnit]) { row['요약'] = item.summary || ''; blocksOf(item).forEach(b => { row[String(b[0])] = String(b[1] ?? ''); }); }
       else { row['학습 유형'] = item.learningType || item.strength || ''; row['개선점 및 계획'] = item.improvement || item.content || ''; }
       row['제출시간'] = item.submittedAt || '';
       return row;
@@ -633,6 +655,14 @@
           </div>
         </div>`;
       fillDrawings(pc);
+      return;
+    }
+
+    if (NEW_UNITS[document.getElementById('activitySelect').value]) {
+      const box = 'color:#f8fafc; background:#1e293b; padding:18px 24px; border-radius:12px; margin-top:14px; white-space:pre-wrap;';
+      document.getElementById('presentContent').innerHTML = `
+        <div style="font-size:calc(var(--ps) * 2.6rem); font-weight:bold; color:#4ade80;">${esc(item.summary) || '-'}</div>
+        ${blocksOf(item).map(b => `<div style="${box}"><div style="font-size:calc(var(--ps) * 1.4rem); color:#93c5fd; margin-bottom:6px;">${esc(b[0])}</div><div style="font-size:calc(var(--ps) * 2rem); line-height:1.5;">${esc(b[1]) || '-'}</div></div>`).join('')}`;
       return;
     }
 

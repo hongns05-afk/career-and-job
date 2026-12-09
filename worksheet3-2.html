@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고교학점제 플랫큐브</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Noto Sans KR', sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 20px 15px; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { font-size: 1.5rem; color: #0f172a; border-bottom: 3px solid #3b82f6; padding-bottom: 10px; margin-top: 0; }
+        .student-info { display: flex; gap: 15px; margin-bottom: 20px; background: #f1f5f9; padding: 15px; border-radius: 10px; }
+        .student-info input { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; width: 100%; }
+        .guide { background: #eff6ff; border-left: 5px solid #3b82f6; padding: 14px 16px; border-radius: 8px; line-height: 1.6; margin-bottom: 20px; word-break: keep-all; }
+
+        .q-table { width: 100%; border-collapse: collapse; }
+        .q-table th, .q-table td { border: 1px solid #cbd5e1; padding: 10px; vertical-align: middle; }
+        .q-table th { background: #f8fafc; }
+        .q-table td.num { text-align: center; width: 48px; font-weight: bold; }
+        .hint { font-size: 1.25rem; font-weight: 800; letter-spacing: 4px; color: #1d4ed8; white-space: nowrap; }
+        .desc { line-height: 1.55; word-break: keep-all; }
+        .ans { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; margin-top: 8px; font-family: inherit; }
+        .mark { display: inline-block; margin-left: 6px; font-weight: bold; }
+        .mark.ok { color: #16a34a; }
+        .mark.no { color: #dc2626; }
+        .score { display: none; background: #e0f2fe; padding: 14px; border-radius: 10px; text-align: center; font-size: 1.15rem; font-weight: bold; color: #0369a1; margin-top: 18px; }
+
+        .submit-btn { width: 100%; padding: 15px; background: #cbd5e1; color: white; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: bold; cursor: not-allowed; transition: all 0.3s; margin-top: 14px; }
+        .submit-btn.active { background: #2563eb; cursor: pointer; }
+        .submit-btn.active:hover { background: #1d4ed8; }
+        @media (max-width: 600px) {
+            .q-table thead { display: none; }
+            .q-table tr { display: grid; grid-template-columns: 40px 1fr; border-bottom: 1px solid #cbd5e1; }
+            .q-table td { border: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>진로 활동 3. 고교학점제 플랫큐브</h1>
+
+    <div class="student-info">
+        <input type="text" id="studentNum" placeholder="학번 5자리 (예: 30101)" maxlength="5" inputmode="numeric" autocomplete="off">
+    </div>
+
+    <div class="guide">
+        초성 힌트를 보고 설명에 맞는 답을 써 보세요.<br>
+        나눠 준 종이 앞·뒷면에 글자를 그대로 옮겨 적고, 정답이 나오게 종이를 접어서 답을 찾아보세요. 찾은 답을 아래 칸에 적으면 됩니다.
+    </div>
+
+    <table class="q-table">
+        <thead><tr><th style="width:56px; white-space:nowrap;">번호</th><th>초성 힌트 · 설명 · 나의 답</th></tr></thead>
+        <tbody id="qBody"></tbody>
+    </table>
+
+    <div class="score" id="scoreBox"></div>
+
+    <button id="submitBtn" class="submit-btn" data-nocapture disabled>학번 5자리를 입력해 주세요</button>
+</div>
+
+<script type="module">
+    import { setupWorksheet } from './ws-common.js';
+
+    const Q = [
+        { h: 'ㅇ ㅌ ㅂ ㄷ ㄱ', d: '드라마 속 하올이, 보현이, 혁이가 개설하고 싶어 했던 과목명이다.', a: '유튜버되기' },
+        { h: 'ㄴ ㅈ ㅁ ㅅ', d: '드라마에서 하올이, 보현이, 혁이가 원하는 과목을 개설하기 위해 노력하시는 선생님은 ○○○샘이시다.', a: '노재민샘' },
+        { h: 'ㅍ ㄹ ㄷ ㅅ', d: '드라마에서 꿈이 없던 전교 1등 보현이가 이것을 꿈꾸게 되었다.', a: '프로듀서' },
+        { h: 'ㅇ ㅎ ㅅ ㅌ', d: '선택과목 중 실생활 체험 및 응용을 위한 과목을 말한다.', a: '융합선택' },
+        { h: 'ㅊ ㅅ ㅅ ㅊ ㅅ ㅈ', d: '출석률 부족 또는 학업성취율 미도달인 학생을 위한 방과후 프로그램을 ‘○○○○○○보장지도’라고 말한다.', a: '최소성취수준' },
+        { h: 'ㅈ ㅇ ㅈ ㅊ', d: '창의적 체험활동 중 주제탐구활동, 프로젝트형 봉사활동, 관계형성 및 소통 활동 등을 ○○○○활동이라 한다.', a: '자율자치' },
+        { h: '1 9 2 ㅎ ㅈ', d: '고교학점제에서는 3개년간 ○○○학점을 이수하여야 한다.', a: '192학점' },
+        { h: 'ㄱ ㄷ ㄱ ㅇ ㄱ ㅈ', d: '내가 듣고 싶은 과목이 개설되어 있지 않을 때는 ○○ ○○○○을 통해 수강할 수 있다.', a: '공동교육과정' }
+    ];
+    // 띄어쓰기, '샘/선생님', '학점' 유무가 달라도 맞게 봅니다.
+    const norm = s => String(s || '').replace(/\s+/g, '').replace(/선생님$/, '샘');
+    const isRight = (i, v) => {
+        const a = norm(v), r = norm(Q[i].a);
+        return a === r || (i === 1 && a === r.replace(/샘$/, '')) || (i === 6 && a === '192');
+    };
+
+    const body = document.getElementById('qBody');
+    Q.forEach((q, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="num">${i + 1}</td>
+            <td><span class="hint">${q.h}</span><span class="mark" id="mark${i}"></span>
+                <div class="desc">${q.d}</div>
+                <input class="ans" id="ans${i}" type="text" maxlength="30" placeholder="답을 써 보세요" autocomplete="off"></td>`;
+        body.appendChild(tr);
+    });
+    const inputs = Q.map((_, i) => document.getElementById('ans' + i));
+
+    function clearMarks() {
+        Q.forEach((_, i) => { const m = document.getElementById('mark' + i); m.textContent = ''; m.className = 'mark'; });
+        document.getElementById('scoreBox').style.display = 'none';
+    }
+
+    let ws = null;
+    inputs.forEach(x => x.addEventListener('input', () => { clearMarks(); if (ws) ws.changed(); }));
+    ws = await setupWorksheet({
+        unit: '3단원-2', subPath: 'worksheet3_2_submissions', midPath: 'worksheet3_2_drafts',
+        draftKey: 'worksheet3_2_draft', fileLabel: '고교학점제_플랫큐브',
+        collect: () => ({ answers: inputs.map(x => x.value) }),
+        fill: (s) => { (s.answers || []).forEach((v, i) => { if (inputs[i]) inputs[i].value = v || ''; }); clearMarks(); },
+        hasContent: (s) => (s.answers || []).some(v => v && v.trim()),
+        check: () => {
+            const left = inputs.filter(x => !x.value.trim()).length;
+            return left ? `답 ${left}개를 더 써 주세요` : '';
+        },
+        build: () => {
+            // 제출하면 맞은 문제와 틀린 문제를 표시해 줍니다.
+            let right = 0;
+            Q.forEach((q, i) => {
+                const ok = isRight(i, inputs[i].value);
+                if (ok) right++;
+                const m = document.getElementById('mark' + i);
+                m.textContent = ok ? '⭕' : '❌ 정답: ' + q.a;
+                m.className = 'mark ' + (ok ? 'ok' : 'no');
+            });
+            const box = document.getElementById('scoreBox');
+            box.textContent = `🎯 8문제 중 ${right}문제를 맞혔어요!`;
+            box.style.display = 'block';
+            return {
+                summary: `8문제 중 ${right}개 정답`,
+                detail: inputs.map((x, i) => `${i + 1}. ${x.value.trim()}${isRight(i, x.value) ? ' ⭕' : ' ❌'}`).join('  '),
+                blocks: Q.map((q, i) => [`${i + 1}. ${q.h}`, `${inputs[i].value.trim()} ${isRight(i, inputs[i].value) ? '⭕' : '❌ (정답: ' + q.a + ')'}`])
+            };
+        }
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>[선생님용] 수업 자료실</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Pretendard', 'Noto Sans KR', -apple-system, sans-serif; background: #f4f7fb; color: #1e293b; margin: 0; padding: 30px 16px; }
+
+    /* 로그인 화면 (현황판과 같은 모양) */
+    .auth-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(10px); display: flex; justify-content: center; align-items: center; z-index: 99999; padding: 20px; }
+    .auth-card { background: #fff; padding: 30px 20px; border-radius: 20px; width: 100%; max-width: 360px; text-align: center; }
+    .auth-card h2 { margin: 0 0 10px; font-size: 1.3rem; color: #0f172a; }
+    .auth-card p { font-size: 0.88rem; color: #64748b; margin-bottom: 20px; word-break: keep-all; }
+    .auth-card input { width: 100%; padding: 14px; border: 2px solid #cbd5e1; border-radius: 12px; font-size: 1.05rem; text-align: center; margin-bottom: 12px; outline: none; }
+    .auth-card input:focus { border-color: #2563eb; }
+    .auth-card button { width: 100%; padding: 14px; background: #2563eb; color: #fff; border: none; border-radius: 12px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+    .auth-card button:disabled { background: #94a3b8; }
+    .auth-error { color: #ef4444; font-size: 0.85rem; margin-top: 12px; display: none; font-weight: bold; }
+    .home-link { display: inline-block; margin-top: 16px; color: #64748b; font-size: 0.85rem; }
+
+    /* 자료실 화면 */
+    .container { max-width: 960px; margin: 0 auto; display: none; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
+    .top h1 { font-size: 1.8rem; margin: 0; color: #0f172a; }
+    .top-btns { display: flex; gap: 8px; }
+    .small-btn { background: #475569; color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-size: 0.95rem; font-weight: bold; cursor: pointer; text-decoration: none; }
+
+    .program { background: #fff; border-radius: 16px; padding: 26px; margin-bottom: 24px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); }
+    .program h2 { font-size: 1.25rem; color: #1e3a8a; margin: 0 0 4px; }
+    .program .desc { color: #64748b; font-size: 0.92rem; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 2px solid #3b82f6; }
+
+    .period { display: grid; grid-template-columns: 70px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid #e2e8f0; }
+    .period:last-child { border-bottom: none; }
+    .num { font-size: 1.5rem; font-weight: 800; color: #2563eb; white-space: nowrap; }
+    .num small { font-size: 0.85rem; color: #64748b; font-weight: 700; }
+    .period h3 { margin: 0 0 2px; font-size: 1.05rem; }
+    .period p { margin: 0; color: #64748b; font-size: 0.88rem; }
+    .acts { display: flex; flex-direction: column; gap: 8px; }
+    .btn { display: block; text-align: center; padding: 11px 18px; border-radius: 12px; font-weight: 700; font-size: 0.92rem; text-decoration: none; white-space: nowrap; }
+    .btn-canva { background: #0d9488; color: #fff; }
+    .btn-file { background: #fff; color: #1e3a8a; border: 2px solid #93c5fd; }
+    .btn:hover { opacity: 0.9; }
+    @media (max-width: 640px) {
+      .period { grid-template-columns: 1fr; gap: 8px; }
+      .acts { flex-direction: row; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="auth-overlay" id="authOverlay">
+  <div class="auth-card">
+    <h2>🔒 수업 자료실 로그인</h2>
+    <p>현황판과 같은 선생님 계정(이메일, 비밀번호)으로 로그인해 주세요.</p>
+    <input type="email" id="loginEmail" placeholder="이메일" autocomplete="username">
+    <input type="password" id="loginPassword" placeholder="비밀번호" autocomplete="current-password">
+    <button id="authBtn">로그인</button>
+    <div class="auth-error" id="authError">⚠️ 로그인에 실패했습니다.</div>
+    <a class="home-link" href="index.html">← 첫 화면으로</a>
+  </div>
+</div>
+
+<div class="container" id="mainContainer">
+  <div class="top">
+    <h1>📁 [선생님용] 수업 자료실</h1>
+    <div class="top-btns">
+      <a class="small-btn" href="index.html">첫 화면</a>
+      <button class="small-btn" id="btnLogout">로그아웃</button>
+    </div>
+  </div>
+  <div id="programs"></div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB52DHJG7_ZDvUaZLzTc4raXE5ClU8ut9c",
+    authDomain: "activity3-bcbca.firebaseapp.com",
+    databaseURL: "https://activity3-bcbca-default-rtdb.firebaseio.com",
+    projectId: "activity3-bcbca",
+    storageBucket: "activity3-bcbca.firebasestorage.app",
+    messagingSenderId: "698284558768",
+    appId: "1:698284558768:web:8f8877735a2580af8a6e75"
+  };
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+
+  // ---------- 자료 목록 (새 자료는 여기에 추가하면 됩니다) ----------
+  // canva: 캔바 링크 / files: [보여 줄 이름, 파일 이름]
+  const PROGRAMS = [
+    {
+      title: "3학년 STP 전환기 프로그램",
+      desc: "School Transition Program · 1~4교시 · 캔바 자료를 프레젠테이션으로 띄워 운영합니다. 3·4교시 활동지는 3단원 온라인 활동지에 있어요.",
+      periods: [
+        { t: "고등학교 학교생활기록부 미리보기", d: "고교 생활기록부에 무엇이 어떻게 기록되는지 미리 살펴봅니다.",
+          canva: "https://canva.link/w5vy716bdto16nk", files: [] },
+        { t: "드라마로 보는 고교학점제", d: "드라마 장면으로 고교학점제의 학교생활을 이해합니다.",
+          canva: "https://canva.link/pn8sv7vw6etscw3", files: [] },
+        { t: "고교학점제의 이해", d: "과목 선택, 이수 기준 등 고교학점제의 기본 구조를 정리합니다.",
+          canva: "https://canva.link/j9yyq3y9izyjzj9",
+          files: [] },
+        { t: "자기주도학습이란", d: "고등학교 공부를 스스로 계획하고 점검하는 방법을 알아봅니다.",
+          canva: "https://canva.link/rcwdtlex6c7xthq",
+          files: [] }
+      ]
+    }
+  ];
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function render() {
+    document.getElementById('programs').innerHTML = PROGRAMS.map(pg => `
+      <section class="program">
+        <h2>${esc(pg.title)}</h2>
+        <p class="desc">${esc(pg.desc)}</p>
+        ${pg.periods.map((p, i) => `
+          <div class="period">
+            <div class="num">${i + 1}<small>교시</small></div>
+            <div><h3>${esc(p.t)}</h3><p>${esc(p.d)}</p></div>
+            <div class="acts">
+              ${p.canva ? `<a class="btn btn-canva" href="${esc(p.canva)}" target="_blank" rel="noopener">캔바 열기 ↗</a>` : ''}
+              ${p.files.map(f => `<a class="btn btn-file" href="${esc(f[1])}" target="_blank" rel="noopener">${esc(f[0])} ⬇</a>`).join('')}
+            </div>
+          </div>`).join('')}
+      </section>`).join('');
+  }
+
+  // ---------- 로그인 / 로그아웃 ----------
+  const authOverlay = document.getElementById('authOverlay');
+  const mainContainer = document.getElementById('mainContainer');
+  const authBtn = document.getElementById('authBtn');
+  const authError = document.getElementById('authError');
+  const emailInput = document.getElementById('loginEmail');
+  const passInput = document.getElementById('loginPassword');
+
+  async function doLogin() {
+    const email = emailInput.value.trim();
+    const pass = passInput.value;
+    if (!email || !pass) {
+      authError.innerText = '⚠️ 이메일과 비밀번호를 모두 입력해 주세요.';
+      authError.style.display = 'block';
+      return;
+    }
+    authBtn.disabled = true;
+    authBtn.innerText = '로그인 중...';
+    try {
+      await signInWithEmailAndPassword(auth, email, pass);
+      authError.style.display = 'none';
+    } catch (err) {
+      authError.innerText = '⚠️ 이메일 또는 비밀번호가 맞지 않습니다.';
+      authError.style.display = 'block';
+    } finally {
+      passInput.value = '';
+      authBtn.disabled = false;
+      authBtn.innerText = '로그인';
+    }
+  }
+
+  authBtn.addEventListener('click', doLogin);
+  passInput.addEventListener('keypress', e => { if (e.key === 'Enter') doLogin(); });
+  emailInput.addEventListener('keypress', e => { if (e.key === 'Enter') passInput.focus(); });
+  document.getElementById('btnLogout').addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, user => {
+    if (user) {
+      render();
+      authOverlay.style.display = 'none';
+      mainContainer.style.display = 'block';
+    } else {
+      document.getElementById('programs').innerHTML = '';
+      mainContainer.style.display = 'none';
+      authOverlay.style.display = 'flex';
+    }
+  });
+</script>
+</body>
+</html>

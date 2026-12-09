@@ -58,7 +58,7 @@ const MIRROR_PROPS = [
   'flexGrow', 'flexShrink', 'flexBasis', 'maxWidth', 'minWidth'
 ];
 
-function addMirrors(root) {
+export function addMirrors(root) {
   root.querySelectorAll('input[type=text],input[type=number],textarea').forEach(el => {
     if (el.dataset.dkHidden) return;
     const cs = getComputedStyle(el);
@@ -77,7 +77,7 @@ function addMirrors(root) {
     el.style.display = 'none';
   });
 }
-function removeMirrors(root) {
+export function removeMirrors(root) {
   root.querySelectorAll('.dk-mirror').forEach(m => m.remove());
   root.querySelectorAll('[data-dk-hidden]').forEach(el => {
     el.style.display = el.dataset.dkDisplay || '';
@@ -97,7 +97,7 @@ async function ensureH2C() {
     document.head.appendChild(s);
   });
 }
-async function saveImage(root, fileName) {
+export async function saveImage(root, fileName) {
   await ensureH2C();
   const w = root.scrollWidth, h = root.scrollHeight;
   const scale = Math.max(1, Math.min(2, Math.sqrt(14000000 / (w * h))));
