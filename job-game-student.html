@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>직업 맞추기 땅따먹기 - 학생</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; background: #f0f4f8; -webkit-tap-highlight-color: transparent; }
+        .font-game { font-family: 'Jua', sans-serif; }
+        .tile { aspect-ratio: 1 / 1; }
+        .tile.can { outline: 3px dashed #f43f5e; outline-offset: -4px; }
+        .tile.pick { box-shadow: 0 0 0 4px #f59e0b; transform: scale(1.04); }
+        .shake { animation: shake .4s; }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+        .pop { animation: pop .35s ease-out; }
+        @keyframes pop { from { transform: scale(.85); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800">
+
+    <!-- 입장 화면 -->
+    <div id="join" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-xl p-6">
+            <div class="text-center">
+                <div class="text-5xl">💼</div>
+                <h1 class="font-game text-3xl mt-2">직업 맞추기 땅따먹기</h1>
+                <p class="text-sm text-slate-500 font-bold mt-1">방 코드와 학번을 넣고 팀을 골라요</p>
+            </div>
+            <label class="block mt-5 text-sm font-bold text-slate-600">방 코드 (4자리)</label>
+            <input id="in-room" inputmode="numeric" maxlength="4" autocomplete="off" class="w-full mt-1 px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none text-3xl font-game text-center tracking-[0.3em]">
+            <label class="block mt-4 text-sm font-bold text-slate-600">학번 (5자리, 예: 10305)</label>
+            <input id="in-sid" inputmode="numeric" maxlength="5" autocomplete="off" class="w-full mt-1 px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none text-3xl font-game text-center tracking-[0.2em]">
+            <p class="mt-4 text-sm font-bold text-slate-600">우리 팀</p>
+            <div class="grid grid-cols-2 gap-3 mt-1">
+                <button id="pick-pink" onclick="pickTeam('pink')" class="py-4 rounded-2xl border-3 border-pink-200 bg-pink-50 text-pink-700 font-game text-2xl">분홍팀</button>
+                <button id="pick-sky" onclick="pickTeam('sky')" class="py-4 rounded-2xl border-3 border-sky-200 bg-sky-50 text-sky-700 font-game text-2xl">하늘팀</button>
+            </div>
+            <p id="join-err" class="hidden mt-3 text-sm font-bold text-rose-600 text-center"></p>
+            <button id="btn-join" onclick="joinRoom()" class="w-full mt-5 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-game text-2xl shadow-md">입장하기</button>
+        </div>
+    </div>
+
+    <!-- 게임 화면 -->
+    <div id="game" class="hidden max-w-xl mx-auto p-3 pb-6">
+        <!-- 위쪽 정보 -->
+        <div class="bg-white rounded-2xl shadow p-3 flex items-center justify-between gap-2">
+            <span id="me-chip" class="px-3 py-1.5 rounded-full font-game text-lg text-white">팀</span>
+            <div class="font-game text-2xl flex items-center gap-2">
+                <span class="text-pink-600" id="sc-pink">0</span>
+                <span class="text-slate-400 text-lg">:</span>
+                <span class="text-sky-600" id="sc-sky">0</span>
+            </div>
+            <span id="timer-chip" class="px-3 py-1.5 rounded-full bg-slate-100 font-game text-xl min-w-[72px] text-center">--</span>
+        </div>
+
+        <!-- 안내 띠 -->
+        <div id="banner" class="mt-3 rounded-2xl px-4 py-3 text-center font-bold bg-indigo-50 text-indigo-800">연결하는 중...</div>
+
+        <!-- 지도 (30칸) -->
+        <div id="grid" class="grid grid-cols-6 gap-1.5 mt-3"></div>
+        <p class="mt-2 text-xs text-slate-500 font-bold text-center">💎2배 · ⚡강탈 · 🛡️요새(못 뺏음) · <span class="text-rose-500">점선</span> = 지금 도전할 수 있는 땅</p>
+
+        <!-- 문제 카드 -->
+        <div id="sheet" class="hidden mt-3 bg-white rounded-3xl shadow-lg border-2 border-indigo-100 p-4">
+            <div class="flex items-center justify-between gap-2">
+                <span id="q-badge" class="px-3 py-1 rounded-full text-sm font-black bg-indigo-600 text-white">1번 땅</span>
+                <span id="q-pts" class="font-game text-lg text-amber-600 bg-amber-50 px-3 py-0.5 rounded-xl border border-amber-200">+0점</span>
+            </div>
+            <p id="q-sub" class="mt-2 text-sm font-extrabold text-indigo-500"></p>
+            <p id="q-clue" class="mt-1 text-xl font-black leading-relaxed break-keep"></p>
+            <div id="q-hints" class="mt-3 space-y-2"></div>
+            <button id="btn-hint" onclick="askHint()" class="mt-3 w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-extrabold text-sm border border-amber-200 disabled:opacity-40">💡 힌트 보기</button>
+            <form onsubmit="event.preventDefault(); sendAnswer();" class="mt-3 flex gap-2">
+                <input id="in-answer" autocomplete="off" placeholder="직업 이름" class="flex-1 min-w-0 px-4 py-3 rounded-2xl border-3 border-slate-300 focus:border-indigo-500 focus:outline-none text-2xl font-black text-center">
+                <button id="btn-send" class="px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-game text-xl">제출</button>
+            </form>
+            <button id="btn-close" onclick="closeSheet()" class="mt-2 w-full py-2 text-sm font-bold text-slate-500">다른 땅 고르기</button>
+        </div>
+
+        <p class="mt-4 text-center text-xs text-slate-400 font-bold"><span id="me-line"></span> · <button onclick="leaveRoom()" class="underline">나가기</button></p>
+    </div>
+
+    <!-- 끝 화면 -->
+    <div id="endbox" class="hidden fixed inset-0 bg-slate-900/70 z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-sm text-center pop">
+            <div class="text-5xl">🏆</div>
+            <h2 id="end-title" class="font-game text-3xl mt-2">게임 끝!</h2>
+            <div class="grid grid-cols-2 gap-3 mt-4">
+                <div class="rounded-2xl bg-pink-50 border-2 border-pink-200 p-3"><div class="font-game text-pink-700">분홍팀</div><div id="end-pink" class="font-game text-3xl text-pink-600">0</div></div>
+                <div class="rounded-2xl bg-sky-50 border-2 border-sky-200 p-3"><div class="font-game text-sky-700">하늘팀</div><div id="end-sky" class="font-game text-3xl text-sky-600">0</div></div>
+            </div>
+            <ol id="end-top" class="mt-4 space-y-1 text-sm font-bold text-left"></ol>
+            <p class="mt-4 text-sm text-slate-500 font-bold">선생님이 새 게임을 시작하면 자동으로 이어져요.</p>
+        </div>
+    </div>
+
+    <!-- 알림 -->
+    <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 z-50 px-5 py-3 rounded-2xl text-white font-game text-lg shadow-2xl opacity-0 pointer-events-none transition-opacity max-w-[92vw] text-center"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, child, get, set, push, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyB52DHJG7_ZDvUaZLzTc4raXE5ClU8ut9c",
+            authDomain: "activity3-bcbca.firebaseapp.com",
+            databaseURL: "https://activity3-bcbca-default-rtdb.firebaseio.com",
+            projectId: "activity3-bcbca",
+            storageBucket: "activity3-bcbca.firebasestorage.app",
+            messagingSenderId: "698284558768",
+            appId: "1:698284558768:web:8f8877735a2580af8a6e75"
+        };
+        const app = initializeApp(firebaseConfig, 'job-game-student');
+        const db = getDatabase(app);
+        const ROOT = 'job-game/rooms';
+
+        const $ = id => document.getElementById(id);
+        const TEAM_NAME = { pink: '분홍팀', sky: '하늘팀' };
+        const SPECIAL_ICON = { double: '💎', steal: '⚡', fortress: '🛡️' };
+
+        let offset = 0;
+        onValue(ref(db, '.info/serverTimeOffset'), s => { offset = s.val() || 0; });
+        const now = () => Date.now() + offset;
+
+        let room = '', sid = '', team = '', roomRef = null;
+        let st = null;            // 선생님 화면이 보낸 게임 상태
+        let sel = null;           // 내가 보고 있는 땅 번호
+        let selQv = -1;
+        let cooldownUntil = 0;
+        let waiting = false;
+        let unsubState = null;
+        let lastEndedShown = false;
+
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const opp = t => t === 'pink' ? 'sky' : 'pink';
+
+        let toastT = null;
+        function toast(msg, bg = 'bg-slate-800') {
+            const t = $('toast');
+            t.textContent = msg;
+            t.className = `fixed left-1/2 -translate-x-1/2 bottom-5 z-50 px-5 py-3 rounded-2xl text-white font-game text-lg shadow-2xl pointer-events-none transition-opacity max-w-[92vw] text-center opacity-100 ${bg}`;
+            clearTimeout(toastT);
+            toastT = setTimeout(() => t.classList.replace('opacity-100', 'opacity-0'), 2600);
+        }
+
+        // ---------- 입장 ----------
+        const params = new URLSearchParams(location.search);
+        try {
+            const saved = JSON.parse(localStorage.getItem('job_game_student') || '{}');
+            if (saved.sid) $('in-sid').value = saved.sid;
+            if (saved.team) team = saved.team;
+            if (!params.get('room') && saved.room) $('in-room').value = saved.room;
+        } catch (e) {}
+        if (params.get('room')) $('in-room').value = params.get('room').replace(/\D/g, '').slice(0, 4);
+        ['in-room', 'in-sid'].forEach(id => $(id).addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); }));
+
+        window.pickTeam = function (t) {
+            team = t;
+            $('pick-pink').className = `py-4 rounded-2xl border-3 font-game text-2xl ${t === 'pink' ? 'border-pink-500 bg-pink-500 text-white' : 'border-pink-200 bg-pink-50 text-pink-700'}`;
+            $('pick-sky').className = `py-4 rounded-2xl border-3 font-game text-2xl ${t === 'sky' ? 'border-sky-500 bg-sky-500 text-white' : 'border-sky-200 bg-sky-50 text-sky-700'}`;
+        };
+        if (team) pickTeam(team);
+
+        function joinError(msg) {
+            const el = $('join-err');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        window.joinRoom = async function () {
+            const r = $('in-room').value.trim();
+            const s = $('in-sid').value.trim();
+            $('join-err').classList.add('hidden');
+            if (!/^\d{4}$/.test(r)) return joinError('방 코드 4자리를 넣어 주세요.');
+            if (!/^\d{5}$/.test(s)) return joinError('학번 5자리를 넣어 주세요. (예: 10305)');
+            if (!team) return joinError('분홍팀과 하늘팀 중 하나를 골라 주세요.');
+            const btn = $('btn-join');
+            btn.disabled = true; btn.textContent = '들어가는 중...';
+            try {
+                const meta = await get(ref(db, `${ROOT}/${r}/meta`));
+                if (!meta.exists()) { joinError('그런 방이 없어요. 방 코드를 다시 확인해 주세요.'); return; }
+                room = r; sid = s;
+                roomRef = ref(db, `${ROOT}/${r}`);
+                await set(child(roomRef, `players/${sid}`), { team, at: serverTimestamp() });
+                try { localStorage.setItem('job_game_student', JSON.stringify({ room, sid, team })); } catch (e) {}
+                $('join').classList.add('hidden');
+                $('game').classList.remove('hidden');
+                $('me-chip').textContent = TEAM_NAME[team];
+                $('me-chip').className = `px-3 py-1.5 rounded-full font-game text-lg text-white ${team === 'pink' ? 'bg-pink-500' : 'bg-sky-500'}`;
+                $('me-line').textContent = `방 ${room} · ${sid} · ${TEAM_NAME[team]}`;
+                unsubState = onValue(child(roomRef, 'state'), snap => { st = snap.val(); render(); });
+            } catch (err) {
+                joinError('연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.');
+            } finally {
+                btn.disabled = false; btn.textContent = '입장하기';
+            }
+        };
+
+        window.leaveRoom = function () {
+            if (unsubState) unsubState();
+            st = null; sel = null;
+            $('game').classList.add('hidden');
+            $('endbox').classList.add('hidden');
+            $('join').classList.remove('hidden');
+        };
+
+        // ---------- 상태 해석 ----------
+        function canAnswer(i) {
+            if (!st || st.ended || st.status !== 'playing') return false;
+            const t = (st.tiles || [])[i];
+            if (!t || !t.n) return false;
+            const open = t.o === '' ? true : (t.o === opp(team) && t.s !== 'fortress');
+            if (!open) return false;
+            if (st.mode === 'turn') return st.team === team && st.sel === i;
+            return true;
+        }
+        function hintsOf(t) {
+            const raw = team === 'pink' ? t.hp : t.hs;
+            return raw ? String(raw).split('\n').map(l => { const k = l.indexOf('|'); return { label: l.slice(0, k), value: l.slice(k + 1) }; }) : [];
+        }
+        function basePts(t) { return t.n * 10 * (t.s === 'double' ? 2 : 1); }
+        function nowPts(t) { return Math.max(0, Math.round(basePts(t) * (1 - (st.pen || 0) / 100 * hintsOf(t).length))); }
+
+        // ---------- 화면 그리기 ----------
+        function render() {
+            if (!st) {
+                $('banner').textContent = '선생님 화면을 기다리는 중...';
+                return;
+            }
+            const tilesArr = st.tiles || [];
+            $('sc-pink').textContent = (st.scores && st.scores.pink) || 0;
+            $('sc-sky').textContent = (st.scores && st.scores.sky) || 0;
+
+            // 차례제: 우리 팀 차례 + 선생님이 고른 땅이면 자동으로 문제 열기
+            if (st.mode === 'turn') {
+                sel = (st.team === team && st.sel >= 0 && canAnswer(st.sel)) ? st.sel : null;
+            }
+            // 보고 있던 문제가 바뀌었는지 (다른 친구가 먼저 맞힘 등)
+            if (sel !== null && !waiting && st.mode === 'race') {
+                const t = tilesArr[sel];
+                if (!canAnswer(sel)) {
+                    if (t && t.qv !== selQv && st.status === 'playing') toast(t.o === team ? '👏 우리 팀 친구가 먼저 맞혔어요!' : '😢 상대 팀이 먼저 맞혔어요!', t.o === team ? 'bg-emerald-600' : 'bg-slate-700');
+                    sel = null;
+                } else if (t.qv !== selQv && selQv !== -1) {
+                    toast(t.o === opp(team) ? '😮 상대 팀이 먼저 맞혔어요! 새 문제로 뺏어 오세요!' : '문제가 바뀌었어요! 다시 읽어 보세요.', 'bg-amber-600');
+                }
+            }
+
+            renderBanner();
+            renderGrid(tilesArr);
+            renderSheet(tilesArr);
+            renderEnd();
+        }
+
+        function renderBanner() {
+            const b = $('banner');
+            let txt = '', cls = 'bg-indigo-50 text-indigo-800';
+            if (st.ended) { txt = '게임이 끝났어요!'; cls = 'bg-slate-200 text-slate-700'; }
+            else if (st.status === 'lobby') { txt = '⏳ 선생님이 시작하면 바로 도전할 수 있어요!'; cls = 'bg-amber-50 text-amber-800'; }
+            else if (st.mode === 'race') { txt = '⚡ 아무 땅이나 눌러 도전! 상대 땅(점선)은 새 문제로 뺏기!'; cls = 'bg-emerald-50 text-emerald-800'; }
+            else if (st.team === team) {
+                txt = st.sel >= 0 ? (canAnswer(st.sel) ? `🔥 우리 팀 차례! ${st.sel + 1}번 땅 문제를 풀어요` : '🔥 우리 팀 차례!') : '🔥 우리 팀 차례! 선생님이 땅을 고르는 중...';
+                cls = team === 'pink' ? 'bg-pink-100 text-pink-800' : 'bg-sky-100 text-sky-800';
+            } else { txt = `📣 ${TEAM_NAME[st.team]} 차례예요. 응원해 주세요!`; cls = 'bg-slate-100 text-slate-600'; }
+            b.textContent = txt;
+            b.className = `mt-3 rounded-2xl px-4 py-3 text-center font-bold ${cls}`;
+        }
+
+        function renderGrid(tilesArr) {
+            $('grid').innerHTML = tilesArr.map((t, i) => {
+                let bg = 'bg-lime-200 text-slate-800';
+                if (t.o === 'pink') bg = 'bg-pink-500 text-white';
+                else if (t.o === 'sky') bg = 'bg-sky-500 text-white';
+                else if (t.o === 'revealed') bg = 'bg-amber-200 text-amber-900';
+                const can = canAnswer(i);
+                const mid = t.o ? esc(t.w) : `${t.n}글자`;
+                const icon = SPECIAL_ICON[t.s] || '';
+                const turnSel = st.mode === 'turn' && st.sel === i;
+                return `<button data-i="${i}" class="tile rounded-xl ${bg} ${can && st.mode === 'race' ? 'can' : ''} ${sel === i || turnSel ? 'pick' : ''} flex flex-col items-center justify-center p-0.5 leading-tight relative">
+                    <span class="absolute top-0.5 left-1 text-[10px] font-bold opacity-80">${i + 1}</span>
+                    ${icon ? `<span class="absolute top-0 right-0.5 text-xs">${icon}</span>` : ''}
+                    <span class="font-game ${t.o ? 'text-[11px] sm:text-sm' : 'text-sm sm:text-base'} break-all text-center">${mid}</span>
+                </button>`;
+            }).join('');
+            $('grid').querySelectorAll('button').forEach(btn => btn.onclick = () => onTile(+btn.dataset.i));
+        }
+
+        function onTile(i) {
+            if (!st) return;
+            const t = st.tiles[i];
+            if (st.status !== 'playing' || st.ended) return toast(st.ended ? '게임이 끝났어요' : '아직 시작 전이에요!', 'bg-slate-700');
+            if (st.mode === 'turn') {
+                if (t.o) return toast(`${i + 1}번: ${t.w}`, 'bg-slate-700');
+                return toast(st.team === team ? '선생님이 땅을 골라 줄 거예요!' : `지금은 ${TEAM_NAME[st.team]} 차례예요`, 'bg-slate-700');
+            }
+            if (t.o === team) return toast(`우리 팀 땅이에요: ${t.w}`, 'bg-emerald-600');
+            if (t.o === 'revealed') return toast(`정답 공개: ${t.w}`, 'bg-slate-700');
+            if (t.o && t.s === 'fortress') return toast('🛡️ 요새 땅은 뺏을 수 없어요!', 'bg-emerald-700');
+            if (!canAnswer(i)) return toast('이 땅은 지금 도전할 수 없어요', 'bg-slate-700');
+            sel = i;
+            selQv = t.qv;
+            $('in-answer').value = '';
+            render();
+            setTimeout(() => { $('sheet').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); $('in-answer').focus(); }, 50);
+        }
+
+        window.closeSheet = function () { sel = null; render(); };
+
+        function renderSheet(tilesArr) {
+            const sh = $('sheet');
+            if (sel === null) { sh.classList.add('hidden'); selQv = -1; return; }
+            const t = tilesArr[sel];
+            if (selQv !== t.qv) { selQv = t.qv; $('in-answer').value = ''; }
+            sh.classList.remove('hidden');
+            const challenge = !!t.o;
+            $('q-badge').textContent = challenge ? `🔄 ${sel + 1}번 뺏기 도전 ${SPECIAL_ICON[t.s] || ''}` : `${sel + 1}번 땅 ${SPECIAL_ICON[t.s] || ''}`;
+            $('q-badge').className = `px-3 py-1 rounded-full text-sm font-black text-white ${challenge ? 'bg-rose-600' : 'bg-indigo-600'}`;
+            const base = basePts(t), cur = nowPts(t);
+            $('q-pts').innerHTML = cur < base ? `<span class="line-through text-slate-400 text-sm">${base}</span> +${cur}점` : `+${base}점`;
+            $('q-sub').textContent = challenge ? `${t.n}글자 직업 · 맞히면 상대 땅(${t.w})을 뒤집어 와요!` : `${t.n}글자 직업 · 이 사람은 어떤 일을 할까요?`;
+            $('q-clue').textContent = t.c;
+            const hs = hintsOf(t);
+            $('q-hints').innerHTML = hs.map(h => `<div class="px-3 py-2 rounded-xl bg-amber-50 border-2 border-amber-300 flex justify-between gap-3"><span class="text-xs font-extrabold text-amber-800 shrink-0">${esc(h.label)}</span><span class="font-extrabold text-amber-900 text-right ${h.label.includes('초성') ? 'font-game text-2xl tracking-[0.3em]' : 'text-sm'}">${esc(h.value)}</span></div>`).join('');
+            const hb = $('btn-hint');
+            const more = hs.length < (t.hc || 0);
+            hb.disabled = !more || waiting;
+            hb.textContent = more ? `💡 힌트 보기 (${hs.length + 1}/${t.hc})${st.pen ? ` · 점수 -${st.pen}%` : ''}${st.mode === 'race' ? ' · 우리 팀만 보여요' : ''}` : '💡 힌트 모두 공개';
+            $('btn-close').classList.toggle('hidden', st.mode === 'turn');
+            $('in-answer').placeholder = `${t.n}글자 직업 이름`;
+            $('btn-send').disabled = waiting || Date.now() < cooldownUntil;
+        }
+
+        function renderEnd() {
+            const box = $('endbox');
+            if (!st.ended) { box.classList.add('hidden'); lastEndedShown = false; return; }
+            box.classList.remove('hidden');
+            const w = st.winner;
+            $('end-title').textContent = w === 'draw' ? '🤝 무승부!' : (w === team ? `🎉 ${TEAM_NAME[w]} 승리!` : `${TEAM_NAME[w] || ''} 승리!`);
+            $('end-pink').textContent = (st.scores && st.scores.pink) || 0;
+            $('end-sky').textContent = (st.scores && st.scores.sky) || 0;
+            $('end-top').innerHTML = (st.top || []).map((t, i) => `<li class="px-3 py-1.5 rounded-xl bg-slate-50 flex justify-between"><span>${['🥇','🥈','🥉','4위','5위'][i]} ${esc(t.sid)}</span><span>${t.n}개 · ${t.pts}점</span></li>`).join('');
+            if (!lastEndedShown) { lastEndedShown = true; sel = null; }
+        }
+
+        // ---------- 타이머 ----------
+        setInterval(() => {
+            const chip = $('timer-chip');
+            if (!st) return;
+            let end = 0;
+            if (st.mode === 'race' && st.status === 'playing') end = st.raceEndsAt;
+            if (st.mode === 'turn' && st.turnEndsAt) end = st.turnEndsAt;
+            if (!end || st.ended) { chip.textContent = st.mode === 'race' ? '⚡' : '🔄'; chip.className = 'px-3 py-1.5 rounded-full bg-slate-100 font-game text-xl min-w-[72px] text-center'; }
+            else {
+                const s = Math.max(0, Math.ceil((end - now()) / 1000));
+                chip.textContent = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}초`;
+                chip.className = `px-3 py-1.5 rounded-full font-game text-xl min-w-[72px] text-center ${s <= 10 ? 'bg-rose-500 text-white' : 'bg-slate-100'}`;
+            }
+            const send = $('btn-send');
+            if (send && sel !== null) {
+                const cd = Math.ceil((cooldownUntil - Date.now()) / 1000);
+                send.disabled = waiting || cd > 0;
+                send.textContent = cd > 0 ? `${cd}초` : '제출';
+            }
+        }, 250);
+
+        // ---------- 보내기 ----------
+        function sendAttempt(kind, answer) {
+            const t = st.tiles[sel];
+            const data = { sid, team, tile: sel, qv: t.qv, kind, answer: answer || '', t: serverTimestamp() };
+            const r = push(child(roomRef, 'attempts'));
+            return new Promise((resolve) => {
+                let done = false;
+                const stop = onValue(child(r, 'r'), s => {
+                    if (done || s.val() == null) return;
+                    done = true; stop(); resolve(s.val());
+                });
+                set(r, data).catch(() => { if (!done) { done = true; stop(); resolve('neterr'); } });
+                setTimeout(() => { if (!done) { done = true; stop(); resolve('timeout'); } }, 8000);
+            });
+        }
+
+        window.askHint = async function () {
+            if (sel === null || waiting) return;
+            waiting = true; render();
+            const r = await sendAttempt('hint');
+            waiting = false; render();
+            if (r === 'hint') toast('💡 힌트가 열렸어요!', 'bg-amber-600');
+            else showResult(r);
+        };
+
+        window.sendAnswer = async function () {
+            if (sel === null || waiting) return;
+            if (Date.now() < cooldownUntil) return toast('잠깐! 조금 뒤에 다시 도전해요', 'bg-slate-700');
+            const ans = $('in-answer').value.trim();
+            if (!ans) return toast('직업 이름을 입력해 주세요!', 'bg-amber-500');
+            waiting = true; render();
+            const t = st.tiles[sel];
+            const r = await sendAttempt('answer', ans);
+            waiting = false;
+            if (r === 'ok') {
+                toast(`🎉 정답! ${t.o ? '상대 땅을 뺏었어요! ' : ''}+${nowPts(t)}점`, team === 'pink' ? 'bg-pink-600' : 'bg-sky-600');
+                sel = null;
+                $('in-answer').value = '';
+            } else showResult(r);
+            render();
+        };
+
+        function showResult(r) {
+            const msg = {
+                wrong: ['❌ 틀렸어요! 3초 뒤에 다시 도전해요', 'bg-rose-600'],
+                late: ['😢 아쉽게 다른 친구가 먼저 맞혔어요', 'bg-slate-700'],
+                own: ['우리 팀 땅이 되었어요!', 'bg-emerald-600'],
+                notturn: ['지금은 우리 팀 차례가 아니에요', 'bg-slate-700'],
+                notsel: ['선생님이 다른 땅을 골랐어요', 'bg-slate-700'],
+                notstarted: ['아직 시작 전이에요!', 'bg-amber-600'],
+                ended: ['게임이 끝났어요', 'bg-slate-700'],
+                maxhint: ['힌트를 모두 열었어요', 'bg-slate-700'],
+                timeout: ['연결이 느려요. 다시 눌러 주세요', 'bg-slate-700'],
+                neterr: ['보내지 못했어요. 인터넷을 확인해 주세요', 'bg-slate-700']
+            }[r] || ['다시 시도해 주세요', 'bg-slate-700'];
+            toast(msg[0], msg[1]);
+            if (r === 'wrong') {
+                cooldownUntil = Date.now() + 3000;
+                const inp = $('in-answer');
+                inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
+                inp.select();
+            }
+            if (r === 'late' || r === 'notsel') { if (st && st.mode === 'race') sel = null; }
+        }
+    </script>
+</body>
+</html>
