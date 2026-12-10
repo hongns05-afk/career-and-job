@@ -319,6 +319,7 @@
                 </div>
                 <div id="race-countdown" class="font-game text-7xl sm:text-8xl text-center text-slate-800 my-3 shrink-0">5:00</div>
                 <p id="race-status" class="text-center text-base sm:text-lg font-extrabold text-slate-500 shrink-0">학생들이 다 들어오면 시작을 눌러 주세요!</p>
+                <button onclick="showBigQR()" class="mt-1 w-full py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold cursor-pointer shrink-0">📱 접속 QR 크게 띄우기</button>
                 <button id="race-start-btn" onclick="startOnlineGame()" class="mt-3 w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-game text-2xl cursor-pointer shrink-0">▶ 시작!</button>
                 <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4 flex-1 min-h-0">
                     <div class="min-h-0 flex flex-col">
@@ -478,7 +479,10 @@
                         <p id="room-code" class="font-game text-7xl tracking-[0.15em] text-slate-800 leading-none mt-1">----</p>
                         <p id="room-mode" class="text-sm font-bold text-emerald-700 mt-2"></p>
                     </div>
-                    <div id="room-qr" class="w-[180px] h-[180px] bg-white rounded-xl flex items-center justify-center text-xs text-slate-400 mx-auto">QR</div>
+                    <div class="flex flex-col items-center gap-2">
+                        <div id="room-qr" onclick="showBigQR()" title="눌러서 크게 보기" class="w-[260px] h-[260px] bg-white rounded-xl flex items-center justify-center text-xs text-slate-400 mx-auto cursor-zoom-in p-1"></div>
+                        <button onclick="showBigQR()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold cursor-pointer">📱 QR 크게 띄우기</button>
+                    </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3 mt-5">
                     <div class="rounded-2xl bg-pink-50 border-2 border-pink-200 p-3">
@@ -496,6 +500,17 @@
                     <button onclick="endOnline()" class="px-5 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold cursor-pointer">온라인 끝내기</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- QR 크게 보기 (교실 TV용) -->
+    <div id="qr-big" onclick="hideBigQR()" class="fixed inset-0 bg-slate-900/90 z-[60] hidden flex-col items-center justify-center p-4 cursor-zoom-out">
+        <div class="bg-white rounded-3xl p-5 sm:p-7 flex flex-col items-center shadow-2xl" onclick="event.stopPropagation()">
+            <p class="font-game text-2xl sm:text-3xl text-slate-700">📱 휴대폰 카메라로 찍어서 들어오세요!</p>
+            <div id="qr-big-box" class="my-4 bg-white"></div>
+            <p class="font-game text-4xl sm:text-5xl text-slate-800">방 코드 <span id="qr-big-code" class="tracking-[0.15em] text-indigo-600">----</span></p>
+            <p id="qr-big-url" class="mt-2 font-mono text-sm sm:text-base font-bold text-slate-500 break-all text-center max-w-[80vw]"></p>
+            <button onclick="hideBigQR()" class="mt-4 px-6 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">닫기</button>
         </div>
     </div>
 
@@ -2695,20 +2710,43 @@ UX디자이너/사용자경험디자이너 : 사람들이 앱이나 서비스를
             showToast(`📡 방 ${code} 열림! 학생들은 주소에 들어와 방 코드를 입력하세요.`, 'bg-emerald-600');
         };
 
-        function makeQR() {
+        function makeQR(after) {
             const box = $('room-qr');
             const draw = () => {
                 box.innerHTML = '';
-                try { new QRCode(box, { text: studentUrl(), width: 180, height: 180 }); }
+                try { new QRCode(box, { text: studentUrl(), width: 250, height: 250, correctLevel: QRCode.CorrectLevel.M }); }
                 catch (e) { box.textContent = 'QR을 만들지 못했어요'; }
             };
-            if (window.QRCode) return draw();
+            if (window.QRCode) { draw(); if (after) after(); return; }
             const s = document.createElement('script');
             s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
-            s.onload = draw;
+            s.onload = () => { draw(); if (after) after(); };
             s.onerror = () => { box.textContent = 'QR 불러오기 실패'; };
             document.head.appendChild(s);
         }
+
+        // QR 크게 띄우기 (교실 TV 전체 화면)
+        window.showBigQR = function () {
+            if (status === 'off' || !roomCode) { showToast('먼저 학생 접속 방을 만들어 주세요!', 'bg-slate-700'); return; }
+            const ov = $('qr-big');
+            const box = $('qr-big-box');
+            $('qr-big-code').textContent = roomCode;
+            $('qr-big-url').textContent = studentUrl();
+            ov.classList.remove('hidden');
+            ov.classList.add('flex');
+            const size = Math.max(240, Math.floor(Math.min(window.innerWidth * 0.8, window.innerHeight - 260)));
+            const draw = () => {
+                box.innerHTML = '';
+                try { new QRCode(box, { text: studentUrl(), width: size, height: size, correctLevel: QRCode.CorrectLevel.M }); }
+                catch (e) { box.textContent = 'QR을 만들지 못했어요'; }
+            };
+            if (window.QRCode) draw(); else makeQR(draw);
+        };
+        window.hideBigQR = function () {
+            const ov = $('qr-big');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+        };
 
         // ---------- 학생 시도 처리 (도착한 순서대로 하나씩) ----------
         async function handleAttempt(snap) {
@@ -2795,10 +2833,31 @@ UX디자이너/사용자경험디자이너 : 사람들이 앱이나 서비스를
             if (gameMode === 'race') status = 'lobby'; else status = 'playing';
             raceEndsAt = 0;
             if (roomRef) fb.remove(fb.child(roomRef, 'attempts')).catch(() => {});
+            publishGeo();
             renderRoomUI();
             renderRacePanel();
             window.onlineSync(true);
         };
+
+        // ---------- 학생 화면에 보낼 지도 모양 (새 판마다 한 번) ----------
+        let geoId = 0;
+        const roundNums = s => String(s).replace(/-?\d+\.\d+/g, m => String(Math.round(+m)));
+        function publishGeo() {
+            if (!roomRef || !tiles.length || !tiles[0].geo) return;
+            geoId = Date.now();
+            const geo = {
+                gid: geoId,
+                tiles: tiles.map(t => ({
+                    d: roundNums(t.geo.d),
+                    x: Math.round(t.geo.cx),
+                    y: Math.round(t.geo.cy),
+                    w: Math.round(t.geo.w),
+                    b: t.geo.biome,
+                    dc: t.geo.decor.map(dc => [Math.round(dc.x), Math.round(dc.y), dc.e, dc.s])
+                }))
+            };
+            fb.set(fb.child(roomRef, 'geo'), geo).catch(e => console.warn('지도 전송 실패', e));
+        }
 
         // ---------- 학생 화면에 보낼 상태 ----------
         function hintLines(t, team) {
@@ -2830,8 +2889,10 @@ UX디자이너/사용자경험디자이너 : 사람들이 앱이나 서비스를
                     by: t.solvedBy || '',
                     hc: t.q ? getHintSteps(t.q).length : 0,
                     hp: hintLines(t, 'pink'),
-                    hs: hintLines(t, 'sky')
+                    hs: hintLines(t, 'sky'),
+                    k: t.connected ? 1 : 0
                 })),
+                gid: geoId,
                 feed: feed.slice(-6),
                 top: topList(),
                 ended: gameEnded ? 1 : 0,

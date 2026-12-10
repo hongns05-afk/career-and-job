@@ -9,9 +9,17 @@
     <style>
         body { font-family: 'Noto Sans KR', sans-serif; background: #f0f4f8; -webkit-tap-highlight-color: transparent; }
         .font-game { font-family: 'Jua', sans-serif; }
-        .tile { aspect-ratio: 1 / 1; }
-        .tile.can { outline: 3px dashed #f43f5e; outline-offset: -4px; }
-        .tile.pick { box-shadow: 0 0 0 4px #f59e0b; transform: scale(1.04); }
+        #map .t { font-family: 'Jua', 'Noto Sans KR', sans-serif; text-anchor: middle; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+        #map .emo { text-anchor: middle; pointer-events: none; }
+        #map .cell { cursor: pointer; }
+        #map .cell.claim { transform-box: fill-box; transform-origin: center; animation: claimPop .6s ease-out; }
+        @keyframes claimPop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+        #map .sel-ring { animation: selPulse .9s ease-in-out infinite alternate; }
+        @keyframes selPulse { from { stroke-opacity: 1; } to { stroke-opacity: .35; } }
+        #map .can-ring { animation: dash 1s linear infinite; }
+        @keyframes dash { to { stroke-dashoffset: -26; } }
+        #map .sparkle { animation: twinkle 2.4s ease-in-out infinite alternate; }
+        @keyframes twinkle { from { opacity: .15; } to { opacity: .8; } }
         .shake { animation: shake .4s; }
         @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
         .pop { animation: pop .35s ease-out; }
@@ -59,9 +67,14 @@
         <!-- 안내 띠 -->
         <div id="banner" class="mt-3 rounded-2xl px-4 py-3 text-center font-bold bg-indigo-50 text-indigo-800">연결하는 중...</div>
 
-        <!-- 지도 (30칸) -->
-        <div id="grid" class="grid grid-cols-6 gap-1.5 mt-3"></div>
-        <p class="mt-2 text-xs text-slate-500 font-bold text-center">💎2배 · ⚡강탈 · 🛡️요새(못 뺏음) · <span class="text-rose-500">점선</span> = 지금 도전할 수 있는 땅</p>
+        <!-- 지도 (선생님 화면과 같은 대륙) -->
+        <div class="mt-3 relative">
+            <div id="map-scroll" class="rounded-2xl overflow-auto shadow-inner" style="background:#0b2448;max-height:72vh">
+                <svg id="map" viewBox="50 30 960 730" class="block w-full h-auto" style="touch-action:manipulation"></svg>
+            </div>
+            <button id="btn-zoom" onclick="toggleZoom()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-white/90 text-slate-700 text-xs font-bold shadow">🔍 크게 보기</button>
+        </div>
+        <p class="mt-2 text-xs text-slate-500 font-bold text-center">💎2배 · ⚡강탈 · 🛡️요새(못 뺏음) · 🏰3칸 연결 · <span class="text-rose-500">빨간 점선</span> = 새 문제로 뺏기 도전 가능</p>
 
         <!-- 문제 카드 -->
         <div id="sheet" class="hidden mt-3 bg-white rounded-3xl shadow-lg border-2 border-indigo-100 p-4">
@@ -133,6 +146,7 @@
         let waiting = false;
         let unsubState = null;
         let lastEndedShown = false;
+        let geo = null, unsubGeo = null, prevOwners = [], zoomed = false;
 
         const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const opp = t => t === 'pink' ? 'sky' : 'pink';
@@ -192,6 +206,7 @@
                 $('me-chip').className = `px-3 py-1.5 rounded-full font-game text-lg text-white ${team === 'pink' ? 'bg-pink-500' : 'bg-sky-500'}`;
                 $('me-line').textContent = `방 ${room} · ${sid} · ${TEAM_NAME[team]}`;
                 unsubState = onValue(child(roomRef, 'state'), snap => { st = snap.val(); render(); });
+                unsubGeo = onValue(child(roomRef, 'geo'), snap => { geo = snap.val(); prevOwners = []; render(); });
             } catch (err) {
                 joinError('연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.');
             } finally {
@@ -201,6 +216,7 @@
 
         window.leaveRoom = function () {
             if (unsubState) unsubState();
+            if (unsubGeo) unsubGeo();
             st = null; sel = null;
             $('game').classList.add('hidden');
             $('endbox').classList.add('hidden');
@@ -250,7 +266,7 @@
             }
 
             renderBanner();
-            renderGrid(tilesArr);
+            renderMap(tilesArr);
             renderSheet(tilesArr);
             renderEnd();
         }
@@ -269,24 +285,108 @@
             b.className = `mt-3 rounded-2xl px-4 py-3 text-center font-bold ${cls}`;
         }
 
-        function renderGrid(tilesArr) {
-            $('grid').innerHTML = tilesArr.map((t, i) => {
-                let bg = 'bg-lime-200 text-slate-800';
-                if (t.o === 'pink') bg = 'bg-pink-500 text-white';
-                else if (t.o === 'sky') bg = 'bg-sky-500 text-white';
-                else if (t.o === 'revealed') bg = 'bg-amber-200 text-amber-900';
+        // ---------- 대륙 지도 그리기 ----------
+        const BIOME_GRAD = { plain: ['#e4fba8', '#a3d63a'], forest: ['#9be8b3', '#2fa356'], desert: ['#fdeaa0', '#e9a23b'], mountain: ['#efece9', '#a39d97'], volcano: ['#fdc79a', '#e5612a'] };
+        const okD = d => typeof d === 'string' && d.length < 20000 && /^[MLZ0-9 .\-]+$/.test(d);
+        const num = v => (typeof v === 'number' && isFinite(v)) ? v : 0;
+        const WAVES = (() => {
+            let s = '';
+            for (let k = 0; k < 26; k++) {
+                const x = 40 + Math.random() * 960, y = 40 + Math.random() * 700;
+                s += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} q9 -8 18 0 t18 0 t18 0" fill="none" stroke="#bae6fd" stroke-width="2.4" stroke-linecap="round" opacity="${(0.12 + Math.random() * 0.14).toFixed(2)}"/>`;
+            }
+            for (let k = 0; k < 18; k++) {
+                const x = 40 + Math.random() * 960, y = 40 + Math.random() * 700;
+                s += `<circle class="sparkle" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(1.4 + Math.random() * 1.8).toFixed(1)}" fill="#fff" style="animation-delay:${(Math.random() * 2.4).toFixed(1)}s"/>`;
+            }
+            return s;
+        })();
+        const DEFS_BASE = (() => {
+            let d = `<radialGradient id="ocean" cx="50%" cy="45%" r="75%"><stop offset="0%" stop-color="#14508c"/><stop offset="100%" stop-color="#081c3a"/></radialGradient>`;
+            d += `<linearGradient id="g-pink" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f9a8d4"/><stop offset="45%" stop-color="#ec4899"/><stop offset="100%" stop-color="#be185d"/></linearGradient>`;
+            d += `<linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="45%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></linearGradient>`;
+            d += `<linearGradient id="g-rev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fde68a"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient>`;
+            Object.entries(BIOME_GRAD).forEach(([k, g]) => { d += `<linearGradient id="g-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${g[0]}"/><stop offset="100%" stop-color="${g[1]}"/></linearGradient>`; });
+            return d;
+        })();
+
+        function renderMap(T) {
+            const svg = $('map');
+            const G = (geo && geo.tiles) || [];
+            if (!G.length || !T.length) {
+                svg.innerHTML = `<rect x="0" y="0" width="1060" height="780" fill="#0b2448"/><text x="530" y="400" fill="#fff" font-size="36" text-anchor="middle">지도를 불러오는 중...</text>`;
+                return;
+            }
+            let defs = '<defs>' + DEFS_BASE;
+            G.forEach((g, i) => { if (okD(g.d)) defs += `<clipPath id="c${i}"><path d="${g.d}"/></clipPath>`; });
+            defs += '</defs>';
+            const allD = G.filter(g => okD(g.d)).map(g => g.d).join('');
+            let out = defs + `<rect x="0" y="0" width="1060" height="780" fill="url(#ocean)"/>` + WAVES;
+            out += `<path d="${allD}" fill="#67e8f9" stroke="#67e8f9" stroke-width="40" stroke-linejoin="round" opacity=".3"/>`;
+            out += `<path d="${allD}" fill="#f4dca3" stroke="#f4dca3" stroke-width="17" stroke-linejoin="round"/>`;
+            out += `<path d="${allD}" fill="#fff6d6" stroke="#fff6d6" stroke-width="9" stroke-linejoin="round"/>`;
+
+            let cells = '', labels = '';
+            G.forEach((g, i) => {
+                if (!okD(g.d)) return;
+                const t = T[i] || {};
+                const x = num(g.x), y = num(g.y), w = num(g.w) || 120;
+                const owned = t.o === 'pink' || t.o === 'sky';
+                let fill = BIOME_GRAD[g.b] ? `url(#g-${g.b})` : 'url(#g-plain)';
+                if (t.o === 'pink') fill = 'url(#g-pink)';
+                else if (t.o === 'sky') fill = 'url(#g-sky)';
+                else if (t.o === 'revealed') fill = 'url(#g-rev)';
+                const changed = prevOwners.length && prevOwners[i] !== t.o;
                 const can = canAnswer(i);
-                const mid = t.o ? esc(t.w) : `${t.n}글자`;
-                const icon = SPECIAL_ICON[t.s] || '';
-                const turnSel = st.mode === 'turn' && st.sel === i;
-                return `<button data-i="${i}" class="tile rounded-xl ${bg} ${can && st.mode === 'race' ? 'can' : ''} ${sel === i || turnSel ? 'pick' : ''} flex flex-col items-center justify-center p-0.5 leading-tight relative">
-                    <span class="absolute top-0.5 left-1 text-[10px] font-bold opacity-80">${i + 1}</span>
-                    ${icon ? `<span class="absolute top-0 right-0.5 text-xs">${icon}</span>` : ''}
-                    <span class="font-game ${t.o ? 'text-[11px] sm:text-sm' : 'text-sm sm:text-base'} break-all text-center">${mid}</span>
-                </button>`;
-            }).join('');
-            $('grid').querySelectorAll('button').forEach(btn => btn.onclick = () => onTile(+btn.dataset.i));
+                const pick = sel === i || (st.mode === 'turn' && st.sel === i);
+
+                cells += `<g class="cell${changed ? ' claim' : ''}" data-i="${i}">`;
+                cells += `<path d="${g.d}" fill="${fill}" stroke="#1e293b" stroke-opacity=".55" stroke-width="2.6" stroke-linejoin="round"/>`;
+                if (Array.isArray(g.dc)) {
+                    cells += `<g clip-path="url(#c${i})" opacity="${owned ? 0.25 : 0.6}">`;
+                    g.dc.forEach(dc => { if (Array.isArray(dc)) cells += `<text class="emo" x="${num(dc[0])}" y="${num(dc[1]) + num(dc[3]) * 0.35}" font-size="${num(dc[3]) || 18}">${esc(dc[2])}</text>`; });
+                    cells += '</g>';
+                }
+                if (t.s === 'double') cells += `<path d="${g.d}" fill="none" stroke="#fbbf24" stroke-width="10" clip-path="url(#c${i})" pointer-events="none"/>`;
+                else if (t.s === 'steal') cells += `<path d="${g.d}" fill="none" stroke="#c084fc" stroke-width="10" stroke-dasharray="9 6" clip-path="url(#c${i})" pointer-events="none"/>`;
+                else if (t.s === 'fortress') cells += `<path d="${g.d}" fill="none" stroke="#34d399" stroke-width="12" stroke-dasharray="16 7" clip-path="url(#c${i})" pointer-events="none"/>`;
+                if (t.k) cells += `<path d="${g.d}" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="1 9" stroke-linecap="round" clip-path="url(#c${i})" pointer-events="none"/>`;
+                if (can && owned && st.mode === 'race') cells += `<path class="can-ring" d="${g.d}" fill="none" stroke="#f43f5e" stroke-width="7" stroke-dasharray="14 12" clip-path="url(#c${i})" pointer-events="none"/>`;
+                if (pick) cells += `<path class="sel-ring" d="${g.d}" fill="none" stroke="#fbbf24" stroke-width="9" stroke-linejoin="round" pointer-events="none"/>`;
+                cells += '</g>';
+
+                // 글자 (휴대폰에서도 읽히게 크게)
+                const icon = { double: '💎', steal: '⚡', fortress: '🛡️' }[t.s] || '';
+                if (owned || t.o === 'revealed') {
+                    const word = String(t.w || '');
+                    const fs = Math.max(15, Math.min(32, (w * 0.86) / Math.max(2, word.length)));
+                    const fillT = t.o === 'revealed' ? '#422006' : '#ffffff';
+                    const strokeT = t.o === 'revealed' ? '#fff7d6' : (t.o === 'pink' ? '#831843' : '#0c4a6e');
+                    labels += `<text class="emo" x="${x - 18}" y="${y - 22}" font-size="24">${t.o === 'revealed' ? '📜' : (t.k ? '🏰' : '🚩')}</text>`;
+                    labels += `<text class="t" x="${x + 16}" y="${y - 26}" font-size="20" fill="${fillT}" stroke="${strokeT}" stroke-width="4">${i + 1}</text>`;
+                    labels += `<text class="t" x="${x}" y="${y + 12}" font-size="${fs.toFixed(1)}" fill="${fillT}" stroke="${strokeT}" stroke-width="6">${esc(word)}</text>`;
+                    if (owned) labels += `<text class="t" x="${x}" y="${y + 38}" font-size="19" fill="${fillT}" stroke="${strokeT}" stroke-width="4">+${num(t.e)}</text>`;
+                } else {
+                    labels += `<text class="t" x="${x}" y="${y - 26}" font-size="22" fill="#334155" stroke="#fff" stroke-width="4">${i + 1}번</text>`;
+                    labels += `<text class="t" x="${x}" y="${y + 10}" font-size="32" fill="#1e293b" stroke="#fff" stroke-width="6">${num(t.n)}글자</text>`;
+                    labels += `<text class="t" x="${x}" y="${y + 36}" font-size="19" fill="${t.s === 'double' ? '#92400e' : '#475569'}" stroke="#fff" stroke-width="4">+${num(t.n) * 10 * (t.s === 'double' ? 2 : 1)}</text>`;
+                }
+                if (icon) labels += `<text class="emo" x="${x + Math.min(w * 0.3, 46)}" y="${y - 20}" font-size="26">${icon}</text>`;
+            });
+            svg.innerHTML = out + `<g>${cells}</g><g pointer-events="none">${labels}</g>`;
+            prevOwners = T.map(t => t.o);
         }
+
+        $('map').addEventListener('click', e => {
+            const g = e.target.closest('[data-i]');
+            if (g) onTile(+g.dataset.i);
+        });
+
+        window.toggleZoom = function () {
+            zoomed = !zoomed;
+            $('map').style.width = zoomed ? '190%' : '100%';
+            $('btn-zoom').textContent = zoomed ? '🔍 전체 보기' : '🔍 크게 보기';
+        };
 
         function onTile(i) {
             if (!st) return;
